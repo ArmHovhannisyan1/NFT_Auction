@@ -1,12 +1,13 @@
 import { createNftAbi } from "@/constants/abis/createNftAbi";
 import { chainToContract } from "@/constants/contractAddresses";
-import { useAccount, useChainId, useConfig, useReadContract, useWriteContract } from "wagmi";
-import { readContract } from "wagmi/actions";
+import { useEffect } from "react";
+import { useAccount, useChainId, useReadContract, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 
 export function useNftApproval(nftContract: `0x${string}`, tokenId: bigint) {
     const chainId = useChainId();
     const marketplaceAddress = chainToContract[chainId]['marketplace']
-    const { writeContract, data: hash, isPending, error } = useWriteContract()
+    const { writeContract, data: hash, isPending: isApprovalPending, error: approvalError } = useWriteContract()
+    const { data: receipt, isLoading: isApprovalConfirming, error: approvalConfirmationError } = useWaitForTransactionReceipt({ hash });
 
     const { address } = useAccount();
 
@@ -16,7 +17,7 @@ export function useNftApproval(nftContract: `0x${string}`, tokenId: bigint) {
         functionName: 'ownerOf',
         args: [tokenId]
     });
-    const { data: ownerOfApprovedNft, isLoading: approvedLoading, isError: approvedError } = useReadContract({
+    const { data: ownerOfApprovedNft, isLoading: approvedLoading, isError: approvedError, refetch: refetchApprovedNft } = useReadContract({
         address: nftContract,
         abi: createNftAbi,
         functionName: 'getApproved',
@@ -34,7 +35,6 @@ export function useNftApproval(nftContract: `0x${string}`, tokenId: bigint) {
         }
     });
 
-
     const handleApprove = () => {
         writeContract({
             address: nftContract,
@@ -44,8 +44,12 @@ export function useNftApproval(nftContract: `0x${string}`, tokenId: bigint) {
         })
     }
 
+    useEffect(() => {
+        if(receipt) refetchApprovedNft()
+    }, [receipt,refetchApprovedNft])
+
     const isChecking = approvedLoading || ownerLoading || allApprovedLoading
-    const isError = Boolean(error) || approvedError || ownerError || allApprovedError
+    const isCheckingError = approvedError || ownerError || allApprovedError
 
     const isOwner = Boolean(
         address &&
@@ -58,12 +62,17 @@ export function useNftApproval(nftContract: `0x${string}`, tokenId: bigint) {
 
     return {
         handleApprove,
+        refetchApprovedNft,
         hash,
+        receipt,
         isOwner,
         isMarketplaceApproved,
         isChecking,
-        isPending,
-        isError
+        isCheckingError,
+        isApprovalPending,
+        approvalError,
+        isApprovalConfirming,
+        approvalConfirmationError
     }
 
 }

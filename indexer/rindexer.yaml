@@ -16,9 +16,10 @@ contracts:
   details:
   - network: Sepolia
     address: 0xf44ED197dFC90f081fC2900271eEF43C61CBa842
-    start_block: 11844000
+    start_block: 12230800
     # for testing purposes - start_block < events < end_block, a little history of events to be indexed
-    end_block: 11844015
+    end_block: 12230805
+    
   abi: ./abis/Marketplace.abi.json
   include_events:
   - name: Marketplace__NFTIsListed

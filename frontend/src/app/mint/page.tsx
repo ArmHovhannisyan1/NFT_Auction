@@ -1,5 +1,6 @@
 "use client";
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { CreateCollectionForm } from '@/components/CreateCollectionForm';
 import { ExistingCollectionSelector } from '@/components/ExistingCollectionSelector';
 import { MintNftButton } from '@/components/MintNftButton';
@@ -11,12 +12,14 @@ import { readContract, waitForTransactionReceipt } from '@wagmi/core';
 import { decodeEventLog } from 'viem';
 import { createNftAbi } from '@/constants/abis/createNftAbi';
 
+type GalleryNft = { collection: string; tokenId: bigint; image: string };
+
 export default function MintPage() {
   const [isPendingForCollection, setIsPendingForCollection] = useState(false);
   const [isPendingForMinting, setIsPendingForMinting] = useState(false);
   const [mode, setMode] = useState<'create' | 'select'>('create');
   const [currentCollection, setCurrentCollection] = useState<string>('');
-  const [collectionNfts, setCollectionNfts] = useState<string[]>([]);
+  const [collectionNfts, setCollectionNfts] = useState<GalleryNft[]>([]);
   const [latestMintedNft, setLatestMintedNft] = useState<string | null>(null);
   const [isLoadingNfts, setIsLoadingNfts] = useState<boolean>(false);
 
@@ -162,7 +165,7 @@ export default function MintPage() {
         console.log(tokenQuan);
 
         let i;
-        const images: string[] = [];
+        const images: GalleryNft[] = [];
         /* bigint error fix (tokenQuan - bigint, i - number) should be ES2020 in tsconfig.json */
         for (i = 0n; i < tokenQuan; i++) {
           const tokenUriResult = await readContract(config, {
@@ -174,7 +177,7 @@ export default function MintPage() {
           const base64 = tokenUriResult.split(',')[1]
           const jsonString = window.atob(base64)
           const metadata = JSON.parse(jsonString)
-          images.push(metadata.image);
+          images.push({ collection: collectionAddress, tokenId: i, image: metadata.image });
         }
         setCollectionNfts(images)
       } catch (error) {
@@ -226,6 +229,7 @@ export default function MintPage() {
       if (tokenId === undefined) {
         throw new Error("Could not find tokenId in transaction logs");
       }
+      const mintedTokenId = tokenId;
 
       const tokenUriResult = await readContract(config, {
         abi: createNftAbi,
@@ -238,7 +242,7 @@ export default function MintPage() {
       const jsonString = window.atob(base64)
       const metadata = JSON.parse(jsonString)
       setLatestMintedNft(metadata.image);
-      setCollectionNfts((prev) => [...prev, metadata.image]);
+      setCollectionNfts((prev) => [...prev, { collection: currentCollection, tokenId: mintedTokenId, image: metadata.image }]);
     }
     catch (error) {
       console.error("Error:", error)
@@ -334,13 +338,13 @@ export default function MintPage() {
                 </div>
               ) : collectionNfts.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                  {collectionNfts.map((url, idx) => (
-                    <div key={idx} className="relative aspect-square bg-neutral-900 rounded-xl overflow-hidden border border-neutral-800 shadow-md transition-all duration-200 hover:scale-102 hover:border-purple-500/40">
-                      <img src={url} alt={`NFT #${idx}`} className="w-full h-full object-cover" />
+                  {collectionNfts.filter((nft) => nft.collection === currentCollection).map((nft) => (
+                    <Link key={nft.tokenId.toString()} href={`/sell/${nft.collection}/${nft.tokenId}`} aria-label={`List NFT #${nft.tokenId}`} className="relative aspect-square bg-neutral-900 rounded-xl overflow-hidden border border-neutral-800 shadow-md transition-all duration-200 hover:scale-102 hover:border-purple-500/40">
+                      <img src={nft.image} alt={`NFT #${nft.tokenId}`} className="w-full h-full object-cover" />
                       <div className="absolute bottom-0 left-0 right-0 bg-black/60 backdrop-blur-[2px] px-3 py-1.5 text-center">
-                        <span className="text-xs font-semibold text-neutral-300">NFT #{idx}</span>
+                        <span className="text-xs font-semibold text-neutral-300">NFT #{nft.tokenId.toString()} · View listing options</span>
                       </div>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               ) : (
