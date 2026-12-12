@@ -29,17 +29,18 @@ function formatPrice(raw: string) {
     return fraction ? `${whole}.${fraction}` : whole;
 }
 
-function useAuction(nftContract: `0x${string}`, tokenId: string) {
+export function useAuction(nftContract: `0x${string}`, tokenId: string, live = false) {
     const chainId = useChainId();
     const marketplaceAddress = chainToContract[chainId]["marketplace"]
     return useReadContract({
-        address: marketplaceAddress as `0x${string}`,
+        address: marketplaceAddress,
         abi: marketplaceAbi,
         functionName: "getIdToAuction",
-        args: [nftContract, BigInt(tokenId)]
+        args: [nftContract, BigInt(tokenId)],
+        query: { refetchInterval: live ? 6000 : false }
     });
 }
-function useNftMetadata(nftContract: `0x${string}`, tokenId: string) {
+export function useNftMetadata(nftContract: `0x${string}`, tokenId: string) {
     const { data, isLoading, error } = useReadContract({
         address: nftContract,
         abi: createNftAbi,
@@ -63,7 +64,7 @@ function useNftMetadata(nftContract: `0x${string}`, tokenId: string) {
                 isLoading: false,
                 isError: false
             }
-        } catch (err) {
+        } catch {
             return { image: null, isLoading: false, isError: true }
         }
     }
@@ -100,7 +101,7 @@ function formatCountdown(deadline: bigint, now: bigint) {
     return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
 }
 
-function AuctionDetails({ data, isLoading, error }: {
+export function AuctionDetails({ data, isLoading, error }: {
     data: ReturnType<typeof useAuction>["data"];
     isLoading: boolean;
     error: ReturnType<typeof useAuction>["error"];
@@ -174,7 +175,7 @@ function AuctionDetails({ data, isLoading, error }: {
     );
 }
 
-function Artwork({ image, isLoading, isError, tokenId }: {
+export function Artwork({ image, isLoading, isError, tokenId }: {
     image: string | null | undefined;
     isLoading: boolean;
     isError: boolean;
@@ -244,6 +245,7 @@ function ListingCard({ listing }: { listing: Listing }) {
                     </div>
                     <AuctionDetails data={data} isLoading={isLoading} error={error} />
                 </dl>
+                <Link className={styles.openAuction} href={`/marketplace/${listing.nftContract}/${listing.tokenId}`}>View auction</Link>
             </div>
         </article>
     );

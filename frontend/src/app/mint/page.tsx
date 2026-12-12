@@ -9,21 +9,21 @@ import { useAccount, useChainId, useConfig, useWriteContract } from 'wagmi';
 import { nftFactoryAbi } from '@/constants/abis/nftFactoryabi';
 import { chainToContract } from '@/constants/contractAddresses';
 import { readContract, waitForTransactionReceipt } from '@wagmi/core';
-import { decodeEventLog } from 'viem';
+import { decodeEventLog, isAddress, type Address } from 'viem';
 import { createNftAbi } from '@/constants/abis/createNftAbi';
 
-type GalleryNft = { collection: string; tokenId: bigint; image: string };
+type GalleryNft = { collection: Address; tokenId: bigint; image: string };
 
 export default function MintPage() {
   const [isPendingForCollection, setIsPendingForCollection] = useState(false);
   const [isPendingForMinting, setIsPendingForMinting] = useState(false);
   const [mode, setMode] = useState<'create' | 'select'>('create');
-  const [currentCollection, setCurrentCollection] = useState<string>('');
+  const [currentCollection, setCurrentCollection] = useState<Address | ''>('');
   const [collectionNfts, setCollectionNfts] = useState<GalleryNft[]>([]);
   const [latestMintedNft, setLatestMintedNft] = useState<string | null>(null);
   const [isLoadingNfts, setIsLoadingNfts] = useState<boolean>(false);
 
-  const [userCollections, setUserCollections] = useState<readonly `0x${string}`[]>([]);
+  const [userCollections, setUserCollections] = useState<readonly Address[]>([]);
   const [collectionName, setCollectionName] = useState<string>('');
   const [collectionSymbol, setCollectionSymbol] = useState<string>('');
 
@@ -34,12 +34,12 @@ export default function MintPage() {
 
   const nftFactoryAddress = chainToContract[chainId]["nftFactory"];
 
-  const handleGettingCollections = async (userAddress: `0x${string}` | undefined) => {
+  const handleGettingCollections = async (userAddress: Address) => {
     return await readContract(config, {
       abi: nftFactoryAbi,
-      address: nftFactoryAddress as `0x${string}`,
+      address: nftFactoryAddress,
       functionName: "getUsersCollection",
-      args: [userAddress as `0x${string}`]
+      args: [userAddress]
     });
   }
 
@@ -72,12 +72,12 @@ export default function MintPage() {
         const [nameVal, symbolVal] = await Promise.all([
           readContract(config, {
             abi: createNftAbi,
-            address: currentCollection as `0x${string}`,
+            address: currentCollection,
             functionName: "name",
           }),
           readContract(config, {
             abi: createNftAbi,
-            address: currentCollection as `0x${string}`,
+            address: currentCollection,
             functionName: "symbol"
           })
         ])
@@ -98,7 +98,7 @@ export default function MintPage() {
     try {
       const txHash = await writeContractAsync({
         abi: nftFactoryAbi,
-        address: nftFactoryAddress as `0x${string}`,
+        address: nftFactoryAddress,
         functionName: "createCollection",
         args: [name, symbol]
       });
@@ -143,11 +143,11 @@ export default function MintPage() {
   };
 
   const handleSelect = (address: string) => {
-    setCurrentCollection(address);
+    setCurrentCollection(isAddress(address) ? address : '');
   };
 
   useEffect(() => {
-    const fetchAllNftsForCollection = async (collectionAddress: `0x${string}`) => {
+    const fetchAllNftsForCollection = async (collectionAddress: Address | '') => {
       if (!collectionAddress) {
         setCollectionNfts([]);
         setLatestMintedNft(null);
@@ -158,7 +158,7 @@ export default function MintPage() {
       try {
         const tokenQuan = await readContract(config, {
           abi: createNftAbi,
-          address: collectionAddress as `0x${string}`,
+          address: collectionAddress,
           functionName: 'getTokenCounter',
           args: []
         })
@@ -170,7 +170,7 @@ export default function MintPage() {
         for (i = 0n; i < tokenQuan; i++) {
           const tokenUriResult = await readContract(config, {
             abi: createNftAbi,
-            address: collectionAddress as `0x${string}`,
+            address: collectionAddress,
             functionName: 'tokenURI',
             args: [i]
           })
@@ -186,7 +186,7 @@ export default function MintPage() {
         setIsLoadingNfts(false);
       }
     }
-    fetchAllNftsForCollection(currentCollection as `0x${string}`)
+    fetchAllNftsForCollection(currentCollection)
   }, [currentCollection, config])
 
   const handleMint = async () => {
@@ -195,7 +195,7 @@ export default function MintPage() {
     try {
       const txHash = await writeContractAsync({
         abi: createNftAbi,
-        address: currentCollection as `0x${string}`,
+        address: currentCollection,
         functionName: 'mintNft',
         args: []
       })
@@ -233,7 +233,7 @@ export default function MintPage() {
 
       const tokenUriResult = await readContract(config, {
         abi: createNftAbi,
-        address: currentCollection as `0x${string}`,
+        address: currentCollection,
         functionName: 'tokenURI',
         args: [tokenId]
       })

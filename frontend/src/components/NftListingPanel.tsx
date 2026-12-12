@@ -6,8 +6,7 @@ import { BaseError, zeroAddress } from "viem";
 import { useAccount, useChainId, useReadContract } from "wagmi";
 import { marketplaceAbi } from "@/constants/abis/marketplaceAbi";
 import { chainToContract } from "@/constants/contractAddresses";
-import { useNftApproval } from "@/utils/hooks/useNftApproval";
-import { useListNft } from "@/utils/hooks/useListNft";
+import { useListNft, useNftApproval } from "@/utils/hooks";
 import { parseListingPrice } from "@/utils/listingPrice";
 import { ConnectWalletButton } from "./ConnectWalletButton";
 import { NftListingForm } from "./NftListingForm";
@@ -46,7 +45,7 @@ function ConnectedListing({ nftContract, tokenId }: Props) {
     const listing = useListNft(price.amount ?? 0n, nftContract, tokenId);
     const chainId = useChainId();
     const auction = useReadContract({
-        address: chainToContract[chainId].marketplace as `0x${string}`,
+        address: chainToContract[chainId].marketplace,
         abi: marketplaceAbi,
         functionName: "getIdToAuction",
         args: [nftContract, tokenId],
@@ -67,7 +66,7 @@ function ConnectedListing({ nftContract, tokenId }: Props) {
                 <p>{auction.data.auctionState === 2
                     ? "This NFT already has a completed auction on this marketplace."
                     : "This NFT already has an auction. You can view it in the marketplace."}</p>
-                <Link className={styles.link} href="/marketplace">View marketplace</Link>
+                <Link className={styles.link} href={`/marketplace/${nftContract}/${tokenId}`}>View auction</Link>
             </section>
         );
     }

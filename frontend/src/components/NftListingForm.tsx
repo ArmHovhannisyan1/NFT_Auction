@@ -69,7 +69,7 @@ export function NftListingForm(props: NftListingFormProps) {
                 <div className={styles.success} role="status">
                     <h3>Your NFT is listed</h3>
                     <p>The marketplace now holds your NFT for the auction.</p>
-                    <Link href="/marketplace" className={styles.link}>View marketplace</Link>
+                    <Link href={`/marketplace/${nftContract}/${tokenId}`} className={styles.link}>View auction</Link>
                 </div>
             ) : (
                 <form onSubmit={(event) => {

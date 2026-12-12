@@ -1,0 +1,142 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { BaseError, formatUnits, isAddressEqual, zeroAddress, type Address } from "viem";
+import { sepolia } from "viem/chains";
+import { useAccount, useBlock, useReadContract } from "wagmi";
+import { ConnectWalletButton } from "@/components/ConnectWalletButton";
+import { marketplaceAbi } from "@/constants/abis/marketplaceAbi";
+import { chainToContract } from "@/constants/contractAddresses";
+import { usePlaceBid } from "@/utils/hooks/usePlaceBid";
+import { useUsdcApproval } from "@/utils/hooks/useUsdcApproval";
+import { parseListingPrice } from "@/utils/listingPrice";
+import { Artwork, AuctionDetails, useAuction, useNftMetadata } from "./ListingsBrowser";
+import styles from "./marketplace.module.css";
+
+const contracts = chainToContract[sepolia.id];
+type Auction = NonNullable<ReturnType<typeof useAuction>["data"]>;
+
+export default function AuctionView({ nftContract, tokenId }: { nftContract: Address; tokenId: string }) {
+    const { data, isLoading, error, refetch } = useAuction(nftContract, tokenId, true);
+    const artwork = useNftMetadata(nftContract, tokenId);
+    const { address, chainId } = useAccount();
+    const listed = data && data.seller !== zeroAddress;
+
+    return (
+        <article className={styles.liveCard}>
+            <Artwork {...artwork} tokenId={tokenId} />
+            <div className={styles.cardBody}>
+                <h1 className={styles.cardTitle}>NFT #{tokenId} · Sepolia</h1>
+                <dl className={styles.details}>
+                    <div><dt>Collection</dt><dd className={styles.address}>{nftContract}</dd></div>
+                    {listed && <>
+                        <div><dt>Seller</dt><dd className={styles.address}>{data.seller}</dd></div>
+                        <div><dt>Starting price</dt><dd>{formatUnits(data.startingPrice, 6)} USDCM</dd></div>
+                        {data.highestBidder !== zeroAddress &&
+                            <div><dt>{data.auctionState === 2 ? "Winner" : "Highest bidder"}</dt>
+                                <dd className={styles.address}>{data.highestBidder}</dd></div>}
+                    </>}
+                    <AuctionDetails data={data} isLoading={isLoading} error={error} />
+                </dl>
+                {listed && data.auctionState !== 2 && (
+                    !address || chainId !== sepolia.id ? (
+                        <div className={styles.bid}>
+                            <p>{address ? "Switch to Sepolia to bid." : "Connect a wallet to bid."}</p>
+                            <ConnectWalletButton />
+                        </div>
+                    ) : isAddressEqual(address, data.seller) ? (
+                        <p className={styles.bid}>You’re the seller. Share this page with a bidder.</p>
+                    ) : (
+                        <BidForm key={address} auction={data} bidder={address} refresh={refetch} readFailed={Boolean(error)} />
+                    )
+                )}
+            </div>
+        </article>
+    );
+}
+
+function BidForm({ auction, bidder, refresh, readFailed }: {
+    auction: Auction; bidder: Address; refresh: () => Promise<unknown>; readFailed: boolean;
+}) {
+    const [input, setInput] = useState("");
+    const price = parseListingPrice(input);
+    const amount = price.amount ?? 0n;
+    const token = useReadContract({
+        address: contracts.marketplace, abi: marketplaceAbi, functionName: "usdc",
+    });
+    const block = useBlock({ query: { enabled: auction.auctionState === 1, refetchInterval: 6000 } });
+    const approval = useUsdcApproval(amount);
+    const bid = usePlaceBid(amount, auction.nftContract, auction.tokenId);
+    const { refetchApprovedUsdc, refetchBalance, balanceOfUser, approvedAmount } = approval;
+    const confirmed = bid.receipt?.status === "success";
+    const refreshingAllowance = approval.isAllowancePending && Boolean(approval.receipt);
+
+    useEffect(() => {
+        if (confirmed) {
+            void refresh();
+            void refetchApprovedUsdc();
+            void refetchBalance();
+        }
+    }, [confirmed, refresh, refetchApprovedUsdc, refetchBalance]);
+
+    const minimum = (auction.highestBid > auction.startingPrice ? auction.highestBid : auction.startingPrice) + 1n;
+    const approved = approvedAmount !== undefined && approvedAmount >= amount && amount > 0n;
+    const leading = isAddressEqual(auction.highestBidder, bidder);
+    // The marketplace refunds the previous bid before collecting the full new bid.
+    const available = (balanceOfUser ?? 0n) + (leading ? auction.highestBid : 0n);
+    const active = auction.auctionState === 1;
+    const expired = active && block.data && block.data.timestamp > auction.deadline;
+    const pending = approval.isUsdcApprovalPending || approval.isUsdcApprovalConfirming ||
+        bid.isBiddingPending || bid.isBiddingConfirming;
+    const readError = readFailed || token.isError || approval.userBalanceError || approval.allowanceError ||
+        (active && block.isError);
+    const loading = !token.data || balanceOfUser === undefined || approvedAmount === undefined || (active && !block.data);
+    const mismatch = token.data && !isAddressEqual(token.data, contracts.mockUsdc);
+    const disabled = pending || refreshingAllowance || readError || loading || mismatch || expired || amount < minimum || amount > available;
+    const failure = approval.usdcApprovalError || approval.usdcApprovalConfirmationError ||
+        bid.biddingError || bid.biddingConfirmationError;
+    const walletPending = approval.isUsdcApprovalPending || bid.isBiddingPending;
+
+    function feedback() {
+        if (walletPending) return "Confirm in your wallet…";
+        if (approval.isUsdcApprovalConfirming) return "Waiting for approval confirmation…";
+        if (bid.isBiddingConfirming) return "Waiting for bid confirmation…";
+        if (expired) return "Bidding has ended.";
+        if (readError) return "Could not verify the auction or wallet. Refresh to try again.";
+        if (mismatch) return "This auction uses a different payment token. USDCM bidding is unavailable.";
+        if (loading || refreshingAllowance) return "Checking balance and allowance…";
+        if (leading && amount === auction.highestBid) return "You’re the highest bidder.";
+        if (!input) return "Enter a bid above the starting price and highest bid.";
+        if (price.error) return price.error;
+        if (amount < minimum) return "Your bid must exceed the current price.";
+        if (amount > available) return "Insufficient mock USDC for this bid.";
+        if (!approved) return "Approve this amount, then place your bid in a separate transaction.";
+        return "Your allowance covers this bid.";
+    }
+
+    return (
+        <form className={styles.bid} onSubmit={(event) => {
+            event.preventDefault();
+            if (disabled) return;
+            if (approved) bid.handleBidding();
+            else approval.handleUsdcApprove();
+        }}>
+            <label htmlFor="bid-amount">Your bid (USDCM)</label>
+            <input id="bid-amount" inputMode="decimal" placeholder={formatUnits(minimum, 6)}
+                value={input} disabled={pending || expired || mismatch}
+                onChange={event => setInput(event.target.value)} aria-describedby="bid-status" />
+            <p>Minimum {formatUnits(minimum, 6)} USDCM</p>
+            {balanceOfUser !== undefined && <p>Wallet balance {formatUnits(balanceOfUser, 6)} USDCM</p>}
+            {leading && <p>Your current bid is refunded when you raise it.</p>}
+            <button type="submit" className={styles.openAuction} disabled={disabled}>
+                {pending ? "Processing…" : approved ? "Place bid" : "Approve USDCM"}
+            </button>
+            <p role="status" id="bid-status">{feedback()}</p>
+            {failure && <p role="alert" className={styles.readError}>
+                {failure instanceof BaseError ? failure.shortMessage : failure.message}
+            </p>}
+            {approval.hash && <a className={styles.textLink} href={`https://sepolia.etherscan.io/tx/${approval.hash}`} target="_blank" rel="noreferrer">View approval on Etherscan</a>}
+            {bid.hash && <a className={styles.textLink} href={`https://sepolia.etherscan.io/tx/${bid.hash}`} target="_blank" rel="noreferrer">{confirmed ? "Bid confirmed" : "View bid"} on Etherscan</a>}
+        </form>
+    );
+}

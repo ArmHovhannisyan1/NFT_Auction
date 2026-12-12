@@ -27,7 +27,7 @@ export function useNftApproval(nftContract: `0x${string}`, tokenId: bigint) {
         address: nftContract,
         abi: createNftAbi,
         functionName: 'isApprovedForAll',
-        args: [ownerOfNft as `0x${string}`, marketplaceAddress as `0x${string}`],
+        args: ownerOfNft ? [ownerOfNft, marketplaceAddress] : undefined,
         query: {
             enabled: Boolean(ownerOfNft)
             // enabled: false (pause the query) Boolean(undefined) == false
@@ -40,7 +40,7 @@ export function useNftApproval(nftContract: `0x${string}`, tokenId: bigint) {
             address: nftContract,
             abi: createNftAbi,
             functionName: 'approve',
-            args: [marketplaceAddress as `0x${string}`, tokenId]
+            args: [marketplaceAddress, tokenId]
         })
     }
 

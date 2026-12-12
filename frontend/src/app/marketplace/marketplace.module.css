@@ -133,3 +133,56 @@
     .toolbar { flex-direction: column; align-items: stretch; }
     .grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.liveCard {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    margin-top: 24px;
+    border: 1px solid #3f3f46;
+    border-radius: 20px;
+    overflow: hidden;
+    background: #121215;
+    overflow-wrap: anywhere;
+}
+.liveCard .details dt, .liveCard .stateHint, .liveCard .readError { font-size: .875rem; }
+.liveCard .artwork { margin: 24px; border-radius: 12px; }
+.bid {
+    display: grid;
+    gap: 10px;
+    margin-top: 24px;
+    border-top: 1px solid #3f3f46;
+    padding-top: 20px;
+    color: #d4d4d8;
+    font-size: .875rem;
+    line-height: 1.5;
+}
+.bid label { font-size: 1rem; font-weight: 600; color: white; }
+.bid input {
+    width: 100%;
+    min-width: 0;
+    padding: 12px 14px;
+    font-size: 1rem;
+    background: #18181b;
+    border: 1px solid #52525b;
+    border-radius: 10px;
+}
+.openAuction {
+    display: block;
+    text-align: center;
+    margin-top: 20px;
+    background: #2563eb;
+    color: white;
+    font-size: 1rem;
+    font-weight: 600;
+    padding: 13px;
+    border-radius: 10px;
+}
+.bid .openAuction { margin-top: 4px; }
+.openAuction:disabled { background: #34343c; color: #ccc; cursor: not-allowed; }
+.openAuction:hover:not(:disabled) { background: #1d4ed8; }
+.openAuction:focus-visible, .bid input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 3px; }
+@media (max-width: 720px) {
+    .liveCard { grid-template-columns: minmax(0, 1fr); }
+    .liveCard .artwork { width: min(60%, 260px); margin: 20px auto 0; }
+}

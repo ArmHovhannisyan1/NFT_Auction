@@ -10,7 +10,7 @@ export function useListNft(startingPrice: bigint, nftContract: `0x${string}`, to
 
     const handleListing = () => {
         writeContract({
-            address: marketplaceAddress as `0x${string}`,
+            address: marketplaceAddress,
             abi: marketplaceAbi,
             functionName: 'listNFT',
             args: [startingPrice, nftContract,tokenId]
