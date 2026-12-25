@@ -8,6 +8,7 @@ import { ConnectWalletButton } from "@/components/ConnectWalletButton";
 import { marketplaceAbi } from "@/constants/abis/marketplaceAbi";
 import { chainToContract } from "@/constants/contractAddresses";
 import { useFinalizeAction, usePlaceBid, useUsdcApproval } from "@/utils/hooks";
+import { useCancelListing } from "@/utils/hooks/useCancelListing";
 import { parseListingPrice } from "@/utils/listingPrice";
 import { Artwork, AuctionDetails, useAuction, useNftMetadata } from "./ListingsBrowser";
 import styles from "./marketplace.module.css";
@@ -24,6 +25,7 @@ export default function AuctionView({ nftContract, tokenId }: { nftContract: Add
     const block = useBlock({ query: { enabled: active, refetchInterval: active ? 6000 : false } });
     const expired = Boolean(active && data && block.data && block.data.timestamp >= data.deadline);
     const onSepolia = Boolean(address && chainId === sepolia.id);
+    const canCancel = Boolean(listed && address && data.auctionState === 0 && isAddressEqual(address, data.seller));
 
     return (
         <article className={styles.liveCard}>
@@ -59,8 +61,51 @@ export default function AuctionView({ nftContract, tokenId }: { nftContract: Add
                     <FinalizeAuction key={`${address}:${nftContract}:${tokenId}`} auction={data} refresh={refetch}
                         expired={expired} readFailed={Boolean(error) || block.isError} />
                 )}
+                {onSepolia && (
+                    <CancelListing key={`${address}:${nftContract}:${tokenId}`} nftContract={nftContract}
+                        tokenId={BigInt(tokenId)} canCancel={canCancel} readFailed={Boolean(error)} refresh={refetch} />
+                )}
             </div>
         </article>
+    );
+}
+
+function CancelListing({ nftContract, tokenId, canCancel, readFailed, refresh }: {
+    nftContract: Address; tokenId: bigint; canCancel: boolean; readFailed: boolean; refresh: () => Promise<unknown>;
+}) {
+    const {
+        handleCanceling, hash, isCancelingPending, cancelingError,
+        isCancelingReceiptPending, cancelingReceiptError,
+    } = useCancelListing(nftContract, tokenId);
+    const waitingForReceipt = Boolean(hash && isCancelingReceiptPending);
+    const confirmed = Boolean(hash && !isCancelingReceiptPending && !cancelingReceiptError);
+    const failure = cancelingError || cancelingReceiptError;
+
+    useEffect(() => {
+        if (confirmed) void refresh();
+    }, [confirmed, hash, refresh]);
+
+    if (!canCancel && !hash && !isCancelingPending && !failure) return null;
+
+    return (
+        <div className={styles.bid}>
+            {canCancel && (
+                <button type="button" className={styles.openAuction} onClick={handleCanceling}
+                    disabled={readFailed || isCancelingPending || waitingForReceipt || confirmed}>
+                    Cancel listing
+                </button>
+            )}
+            <div role="status">
+                {isCancelingPending ? "Confirm cancellation in your wallet…"
+                    : waitingForReceipt ? "Waiting for cancellation confirmation…"
+                    : confirmed ? "Listing canceled." : null}
+            </div>
+            {failure && <p role="alert" className={styles.readError}>
+                {failure instanceof BaseError ? failure.shortMessage : failure.message}
+            </p>}
+            {hash && <a className={styles.textLink} href={`https://sepolia.etherscan.io/tx/${hash}`}
+                target="_blank" rel="noreferrer">View cancellation on Etherscan</a>}
+        </div>
     );
 }
 
