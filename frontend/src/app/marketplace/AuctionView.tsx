@@ -7,8 +7,7 @@ import { useAccount, useBlock, useReadContract } from "wagmi";
 import { ConnectWalletButton } from "@/components/ConnectWalletButton";
 import { marketplaceAbi } from "@/constants/abis/marketplaceAbi";
 import { chainToContract } from "@/constants/contractAddresses";
-import { usePlaceBid } from "@/utils/hooks/usePlaceBid";
-import { useUsdcApproval } from "@/utils/hooks/useUsdcApproval";
+import { useFinalizeAction, usePlaceBid, useUsdcApproval } from "@/utils/hooks";
 import { parseListingPrice } from "@/utils/listingPrice";
 import { Artwork, AuctionDetails, useAuction, useNftMetadata } from "./ListingsBrowser";
 import styles from "./marketplace.module.css";
@@ -21,6 +20,10 @@ export default function AuctionView({ nftContract, tokenId }: { nftContract: Add
     const artwork = useNftMetadata(nftContract, tokenId);
     const { address, chainId } = useAccount();
     const listed = data && data.seller !== zeroAddress;
+    const active = Boolean(listed && data.auctionState === 1);
+    const block = useBlock({ query: { enabled: active, refetchInterval: active ? 6000 : false } });
+    const expired = Boolean(active && data && block.data && block.data.timestamp >= data.deadline);
+    const onSepolia = Boolean(address && chainId === sepolia.id);
 
     return (
         <article className={styles.liveCard}>
@@ -39,24 +42,72 @@ export default function AuctionView({ nftContract, tokenId }: { nftContract: Add
                     <AuctionDetails data={data} isLoading={isLoading} error={error} />
                 </dl>
                 {listed && data.auctionState !== 2 && (
-                    !address || chainId !== sepolia.id ? (
+                    !address || !onSepolia ? (
                         <div className={styles.bid}>
-                            <p>{address ? "Switch to Sepolia to bid." : "Connect a wallet to bid."}</p>
+                            <p>{address ? "Switch to Sepolia" : "Connect a wallet"} {expired ? "to finalize the auction." : "to bid."}</p>
                             <ConnectWalletButton />
                         </div>
                     ) : isAddressEqual(address, data.seller) ? (
-                        <p className={styles.bid}>You’re the seller. Share this page with a bidder.</p>
+                        !expired && <p className={styles.bid}>You’re the seller. Share this page with a bidder.</p>
                     ) : (
-                        <BidForm key={address} auction={data} bidder={address} refresh={refetch} readFailed={Boolean(error)} />
+                        <BidForm key={address} auction={data} bidder={address} refresh={refetch} expired={expired}
+                            readFailed={Boolean(error) || (active && block.isError)}
+                            waitingForBlock={active && !block.data} />
                     )
+                )}
+                {listed && onSepolia && (
+                    <FinalizeAuction key={`${address}:${nftContract}:${tokenId}`} auction={data} refresh={refetch}
+                        expired={expired} readFailed={Boolean(error) || block.isError} />
                 )}
             </div>
         </article>
     );
 }
 
-function BidForm({ auction, bidder, refresh, readFailed }: {
-    auction: Auction; bidder: Address; refresh: () => Promise<unknown>; readFailed: boolean;
+function FinalizeAuction({ auction, refresh, expired, readFailed }: {
+    auction: Auction; refresh: () => Promise<unknown>; expired: boolean; readFailed: boolean;
+}) {
+    const {
+        handleFinalizing, hash, isFinalizingPending, finalizingError,
+        isFinalizingReceiptPending, finalizingReceiptError,
+    } = useFinalizeAction(auction.nftContract, auction.tokenId);
+    const waitingForReceipt = Boolean(hash && isFinalizingReceiptPending);
+    // The receipt query is pending before it has a hash. Wagmi reports a reverted receipt as an error.
+    const confirmed = Boolean(hash && !isFinalizingReceiptPending && !finalizingReceiptError);
+    const failure = finalizingError || finalizingReceiptError;
+
+    useEffect(() => {
+        if (confirmed) void refresh();
+    }, [confirmed, hash, refresh]);
+
+    if (!expired && !hash && !isFinalizingPending) return null;
+
+    return (
+        <div className={styles.bid}>
+            {expired && (
+                <button type="button" className={styles.openAuction} onClick={handleFinalizing}
+                    disabled={readFailed || isFinalizingPending || waitingForReceipt || confirmed}>
+                    Finalize auction
+                </button>
+            )}
+            <div role="status">
+                {isFinalizingPending ? "Confirm finalization in your wallet…"
+                    : waitingForReceipt ? "Waiting for finalization confirmation…"
+                    : confirmed && auction.auctionState !== 2 ? "Finalization confirmed. Updating auction state…"
+                    : null}
+            </div>
+            {failure && <p role="alert" className={styles.readError}>
+                {failure instanceof BaseError ? failure.shortMessage : failure.message}
+            </p>}
+            {hash && <a className={styles.textLink} href={`https://sepolia.etherscan.io/tx/${hash}`}
+                target="_blank" rel="noreferrer">View finalization on Etherscan</a>}
+        </div>
+    );
+}
+
+function BidForm({ auction, bidder, refresh, expired, readFailed, waitingForBlock }: {
+    auction: Auction; bidder: Address; refresh: () => Promise<unknown>;
+    expired: boolean; readFailed: boolean; waitingForBlock: boolean;
 }) {
     const [input, setInput] = useState("");
     const price = parseListingPrice(input);
@@ -64,7 +115,6 @@ function BidForm({ auction, bidder, refresh, readFailed }: {
     const token = useReadContract({
         address: contracts.marketplace, abi: marketplaceAbi, functionName: "usdc",
     });
-    const block = useBlock({ query: { enabled: auction.auctionState === 1, refetchInterval: 6000 } });
     const approval = useUsdcApproval(amount);
     const bid = usePlaceBid(amount, auction.nftContract, auction.tokenId);
     const { refetchApprovedUsdc, refetchBalance, balanceOfUser, approvedAmount } = approval;
@@ -84,13 +134,10 @@ function BidForm({ auction, bidder, refresh, readFailed }: {
     const leading = isAddressEqual(auction.highestBidder, bidder);
     // The marketplace refunds the previous bid before collecting the full new bid.
     const available = (balanceOfUser ?? 0n) + (leading ? auction.highestBid : 0n);
-    const active = auction.auctionState === 1;
-    const expired = active && block.data && block.data.timestamp > auction.deadline;
     const pending = approval.isUsdcApprovalPending || approval.isUsdcApprovalConfirming ||
         bid.isBiddingPending || bid.isBiddingConfirming;
-    const readError = readFailed || token.isError || approval.userBalanceError || approval.allowanceError ||
-        (active && block.isError);
-    const loading = !token.data || balanceOfUser === undefined || approvedAmount === undefined || (active && !block.data);
+    const readError = readFailed || token.isError || approval.userBalanceError || approval.allowanceError;
+    const loading = !token.data || balanceOfUser === undefined || approvedAmount === undefined || waitingForBlock;
     const mismatch = token.data && !isAddressEqual(token.data, contracts.mockUsdc);
     const disabled = pending || refreshingAllowance || readError || loading || mismatch || expired || amount < minimum || amount > available;
     const failure = approval.usdcApprovalError || approval.usdcApprovalConfirmationError ||
@@ -113,6 +160,8 @@ function BidForm({ auction, bidder, refresh, readFailed }: {
         if (!approved) return "Approve this amount, then place your bid in a separate transaction.";
         return "Your allowance covers this bid.";
     }
+
+    if (expired && !pending && !failure) return null;
 
     return (
         <form className={styles.bid} onSubmit={(event) => {
