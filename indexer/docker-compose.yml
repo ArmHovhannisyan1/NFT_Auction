@@ -10,6 +10,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - 5440:5432
+      - "127.0.0.1:5440:5432"
     env_file:
       - ./.env
