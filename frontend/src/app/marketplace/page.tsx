@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { fetchListings, type Listing } from "@/utils/fetchListings";
@@ -46,14 +47,12 @@ export default function MarketplacePage() {
     return (
         <main className={styles.page}>
             <header className={styles.header}>
-                <span className={styles.network}>Sepolia testnet</span>
-                <h1 className={styles.title}>Explore listings</h1>
+                <h1 className={styles.title}>Auction catalog</h1>
                 <p className={styles.intro}>
-                    Discover NFTs listed by the community. Prices are in mock USDC.
+                    Sepolia listings, priced in test USDCM.
                 </p>
                 <p className={styles.notice}>
-                    These are historical listing records. Each card separately reads the
-                    current auction state; a record does not guarantee availability.
+                    Each record shows its current auction status. <Link href="/#guide" className={styles.textLink}>Tester guide →</Link>
                 </p>
             </header>
 

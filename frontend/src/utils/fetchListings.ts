@@ -45,11 +45,13 @@ export async function fetchListings(): Promise<Listing[]> {
     const endpoint = process.env.GRAPHQL_API_URL;
     if (!endpoint) throw new Error("GRAPHQL_API_URL is not configured.");
 
+    const credentials = process.env.GRAPHQL_BASIC_AUTH;
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (credentials) headers.set("Authorization", `Basic ${Buffer.from(credentials).toString("base64")}`);
+
     const response = await fetch(endpoint, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
+        headers,
         body: JSON.stringify({
             query: GET_LISTED_AUCTIONS
         }),

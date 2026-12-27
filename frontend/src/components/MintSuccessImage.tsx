@@ -11,9 +11,9 @@ export function MintSuccessImage({ imageUrl, onClose }: MintSuccessImageProps) {
       <div className="relative flex flex-col items-center max-w-sm w-full mx-4 p-6 bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200">
         
         {/* Glow accent */}
-        <div className="absolute -top-12 -z-10 w-48 h-48 bg-purple-500/20 rounded-full blur-3xl"></div>
+        <div className="absolute -top-12 -z-10 w-48 h-48 bg-transparent rounded-full blur-3xl"></div>
 
-        <h3 className="text-xl font-bold text-white mb-1">🎉 Mint Successful!</h3>
+        <h3 className="text-xl font-bold text-white mb-1">NFT minted</h3>
         <p className="text-xs text-neutral-400 mb-4">Your 100% on-chain NFT is ready.</p>
         
         <div className="w-64 h-64 bg-neutral-950 rounded-xl overflow-hidden border border-neutral-800 shadow-inner">
@@ -22,9 +22,9 @@ export function MintSuccessImage({ imageUrl, onClose }: MintSuccessImageProps) {
         
         <button
           onClick={onClose}
-          className="mt-6 w-full py-2.5 px-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-medium rounded-xl transition-all duration-200 shadow-lg hover:shadow-purple-500/20 active:scale-[0.98]"
+          className="action mt-6 w-full"
         >
-          Awesome!
+          Back to collection
         </button>
       </div>
     </div>

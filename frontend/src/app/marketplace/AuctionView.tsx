@@ -1,5 +1,6 @@
 "use client";
 
+import ClaimFunds from "@/components/ClaimFunds";
 import { useEffect, useState } from "react";
 import { BaseError, formatUnits, isAddressEqual, zeroAddress, type Address } from "viem";
 import { sepolia } from "viem/chains";
@@ -221,6 +222,7 @@ function BidForm({ auction, bidder, refresh, expired, readFailed, waitingForBloc
                 onChange={event => setInput(event.target.value)} aria-describedby="bid-status" />
             <p>Minimum {formatUnits(minimum, 6)} USDCM</p>
             {balanceOfUser !== undefined && <p>Wallet balance {formatUnits(balanceOfUser, 6)} USDCM</p>}
+            {!mismatch && balanceOfUser !== undefined && (available < minimum || available < amount) && <ClaimFunds />}
             {leading && <p>Your current bid is refunded when you raise it.</p>}
             <button type="submit" className={styles.openAuction} disabled={disabled}>
                 {pending ? "Processing…" : approved ? "Place bid" : "Approve USDCM"}

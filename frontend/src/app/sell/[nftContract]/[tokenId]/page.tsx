@@ -11,7 +11,7 @@ export default async function SellPage({ params }: {
 
     return (
         <main style={{ maxWidth: 720, margin: "0 auto", padding: "32px 20px 64px" }}>
-            <Link href="/mint" style={{ display: "inline-block", marginBottom: 24, color: "#93c5fd" }}>Back to your collections</Link>
+            <Link href="/mint" className="text-action mb-6">Back to your collections</Link>
             <NftListingPanel nftContract={nftContract} tokenId={BigInt(tokenId)} />
         </main>
     );

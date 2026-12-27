@@ -254,14 +254,14 @@ export default function MintPage() {
 
   return (
     // 1. Add "relative" to the main wrapper container
-    <div className="relative max-w-xl mx-auto p-6 space-y-6">
+    <div className="relative mx-auto max-w-3xl space-y-6 px-5 py-12 sm:px-10">
 
       {/* 2. Full-Page Loading Overlay Spinner */}
       {isPendingForCollection && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/40 backdrop-blur-[2px] transition-opacity duration-300">
           <div className="flex flex-col items-center space-y-4 p-6 bg-neutral-900/90 rounded-2xl shadow-xl border border-neutral-800">
             {/* Tailwind CSS CSS-only Animated Spinner */}
-            <div className="w-12 h-12 border-4 border-blue-500/30 border-t-blue-500 rounded-full animate-spin"></div>
+            <div className="w-12 h-12 border-4 border-rule border-t-clay rounded-full animate-spin"></div>
             <p className="text-white font-medium text-sm animate-pulse">
               Deploying collection on-chain...
             </p>
@@ -280,8 +280,8 @@ export default function MintPage() {
         </div>
       )}
 
-      <h1 className="text-2xl font-bold">Mint Your NFT</h1>
-      <p className="text-gray-600">
+      <h1 className="display-title">Mint an NFT</h1>
+      <p className="text-muted">
         Connect your wallet, then create or select a collection to mint from.
       </p>
 
@@ -289,14 +289,14 @@ export default function MintPage() {
       <div className="flex space-x-4 mt-4">
         <button
           onClick={() => setMode('create')}
-          className={`px-4 py-2 rounded ${mode === 'create' ? 'bg-blue-500 text-white' : 'border'}`}
+          className={`px-4 py-2 rounded ${mode === 'create' ? 'bg-pine text-white' : 'border border-rule'}`}
           disabled={isPendingForCollection}
         >
           Create New
         </button>
         <button
           onClick={() => setMode('select')}
-          className={`px-4 py-2 rounded ${mode === 'select' ? 'bg-blue-500 text-white' : 'border'}`}
+          className={`px-4 py-2 rounded ${mode === 'select' ? 'bg-pine text-white' : 'border border-rule'}`}
           disabled={isPendingForCollection}
         >
           Select Existing
@@ -317,8 +317,8 @@ export default function MintPage() {
 
           {/* Mint Section */}
           {currentCollection && (
-            <div className="mt-6 border-t border-neutral-800 pt-6">
-              <h2 className="text-xl font-medium text-white mb-2">Current Collection: {currentCollection}</h2>
+            <div className="mt-6 border-t border-rule pt-6">
+              <h2 className="break-all text-base font-medium mb-2">Current Collection: {currentCollection}</h2>
               <MintNftButton
                 onMint={handleMint}
                 disabled={!currentCollection || isPendingForCollection || isPendingForMinting}
@@ -328,12 +328,12 @@ export default function MintPage() {
 
           {/* Collection NFTs Gallery Grid */}
           {currentCollection && (
-            <div className="mt-8 border-t border-neutral-800 pt-6">
-              <h3 className="text-xl font-semibold mb-4 text-white">Collection Gallery</h3>
+            <div className="mt-8 border-t border-rule pt-6">
+              <h3 className="font-display text-3xl mb-4">Collection Gallery</h3>
               
               {isLoadingNfts ? (
                 <div className="flex flex-col items-center justify-center py-10 space-y-4">
-                  <div className="w-10 h-10 border-4 border-purple-500/20 border-t-purple-500 rounded-full animate-spin"></div>
+                  <div className="w-10 h-10 border-4 border-rule border-t-clay rounded-full animate-spin"></div>
                   <p className="text-neutral-400 text-sm animate-pulse">Loading collection NFTs...</p>
                 </div>
               ) : collectionNfts.length > 0 ? (
@@ -348,8 +348,8 @@ export default function MintPage() {
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-10 bg-neutral-900/30 rounded-xl border border-dashed border-neutral-800">
-                  <p className="text-neutral-500 text-sm">No NFTs minted in this collection yet.</p>
+                <div className="text-center py-10 bg-[#efeee5] rounded-xl border border-dashed border-rule">
+                  <p className="text-muted text-sm">No NFTs minted in this collection yet.</p>
                 </div>
               )}
             </div>

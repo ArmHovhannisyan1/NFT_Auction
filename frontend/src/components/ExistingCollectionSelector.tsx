@@ -12,10 +12,10 @@ export function ExistingCollectionSelector({
   value, name, symbol
 }: ExistingCollectionSelectorProps) {
   return (
-    <div className="border p-4 rounded">
+    <div className="border border-rule bg-[#fcfbf6] p-6 rounded-sm">
       <h3 className="text-lg font-medium">Select Existing Collection</h3>
-      <select
-        className="mt-2 w-full border px-2 py-1 rounded"
+      <select aria-label="Existing collection"
+        className="mt-2 w-full rounded-sm border border-rule bg-paper px-3 py-3"
         value={value}
         onChange={e => onSelect(e.target.value)}
       >
