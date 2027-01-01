@@ -1,10 +1,9 @@
 import "server-only";
+import { isAddress, maxUint256 } from "viem";
 
 export type Listing = {
     nftContract: `0x${string}`;
     tokenId: string;
-    user: string;
-    price: string;
 };
 
 type ListingQueryResponse = {
@@ -22,8 +21,6 @@ const GET_LISTED_AUCTIONS =
     nodes {
       nftContract
       tokenId
-      user
-      price
     }
   }
 }
@@ -34,10 +31,9 @@ function isListing(value: unknown): value is Listing {
 
     const listing = value as Record<string, unknown>;
     return (
-        typeof listing.nftContract === "string" &&
-        typeof listing.user === "string" &&
-        typeof listing.tokenId === "string" && /^\d+$/.test(listing.tokenId) &&
-        typeof listing.price === "string" && /^\d+$/.test(listing.price)
+        typeof listing.nftContract === "string" && isAddress(listing.nftContract, { strict: false }) &&
+        typeof listing.tokenId === "string" && /^\d{1,78}$/.test(listing.tokenId) &&
+        BigInt(listing.tokenId) <= maxUint256
     );
 }
 
@@ -73,6 +69,12 @@ export async function fetchListings(): Promise<Listing[]> {
         throw new Error("GraphQL returned an invalid listings response.");
     }
 
-    return listings;
+    const unique = new Map<string, Listing>();
+    for (const listing of listings) {
+        const nftContract = listing.nftContract.toLowerCase() as Listing["nftContract"];
+        const tokenId = BigInt(listing.tokenId).toString();
+        unique.set(`${nftContract}:${tokenId}`, { nftContract, tokenId });
+    }
+    return [...unique.values()];
 }
 

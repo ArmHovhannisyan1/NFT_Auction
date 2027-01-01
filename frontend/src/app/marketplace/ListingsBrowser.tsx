@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Listing } from "@/utils/fetchListings";
 import styles from "./marketplace.module.css";
-import { useBlock, useChainId, useReadContract } from "wagmi";
+import { useBlock, useReadContract, useReadContracts } from "wagmi";
+import { zeroAddress } from "viem";
 import { sepolia } from "viem/chains";
 import { chainToContract } from "@/constants/contractAddresses";
 import { marketplaceAbi } from "@/constants/abis/marketplaceAbi";
@@ -30,14 +31,19 @@ function formatPrice(raw: string) {
     return fraction ? `${whole}.${fraction}` : whole;
 }
 
-export function useAuction(nftContract: `0x${string}`, tokenId: string, live = false) {
-    const chainId = useChainId();
-    const marketplaceAddress = chainToContract[chainId]["marketplace"]
-    return useReadContract({
-        address: marketplaceAddress,
+function auctionRead(nftContract: Listing["nftContract"], tokenId: string) {
+    return {
+        chainId: sepolia.id,
+        address: chainToContract[sepolia.id].marketplace,
         abi: marketplaceAbi,
         functionName: "getIdToAuction",
         args: [nftContract, BigInt(tokenId)],
+    } as const;
+}
+
+export function useAuction(nftContract: Listing["nftContract"], tokenId: string, live = false) {
+    return useReadContract({
+        ...auctionRead(nftContract, tokenId),
         query: { refetchInterval: live ? 6000 : false }
     });
 }
@@ -88,7 +94,7 @@ export function useAuctionClock(auction: Auction | undefined) {
 
 function auctionStatus(auction: Auction | undefined, timestamp: bigint | undefined) {
     if (!auction) return;
-    if (auction.seller === "0x0000000000000000000000000000000000000000") return "unavailable"
+    if (auction.seller === zeroAddress) return "unavailable"
 
     if (auction?.auctionState == 0) return "awaiting-first-bid"
 
@@ -217,10 +223,10 @@ export function Artwork({ image, isLoading, isError, tokenId }: {
     );
 }
 
-function ListingCard({ listing }: { listing: Listing }) {
+type CatalogAuction = NonNullable<ReturnType<typeof useAuction>["data"]>;
 
-    const { data, isLoading, error } = useAuction(listing.nftContract, listing.tokenId)
-    const clock = useAuctionClock(data);
+function ListingCard({ listing, auction }: { listing: Listing; auction: CatalogAuction }) {
+    const clock = useAuctionClock(auction);
     const { image, isLoading: loading, isError } = useNftMetadata(listing.nftContract, listing.tokenId)
 
     return (
@@ -241,15 +247,15 @@ function ListingCard({ listing }: { listing: Listing }) {
                     </div>
                     <div>
                         <dt>Listed by</dt>
-                        <dd className={styles.address}>{listing.user}</dd>
+                        <dd className={styles.address}>{auction.seller}</dd>
                     </div>
                     <div className={styles.priceRow}>
                         <dt>Starting price</dt>
                         <dd className={styles.price}>
-                            {formatPrice(listing.price)} <span>USDCM</span>
+                            {formatPrice(auction.startingPrice.toString())} <span>USDCM</span>
                         </dd>
                     </div>
-                    <AuctionDetails data={data} isLoading={isLoading} error={error} blockTimestamp={clock.timestamp} />
+                    <AuctionDetails data={auction} isLoading={false} error={null} blockTimestamp={clock.timestamp} />
                 </dl>
                 <Link className={styles.openAuction} href={`/marketplace/${listing.nftContract}/${listing.tokenId}`}>View auction</Link>
             </div>
@@ -263,21 +269,30 @@ export default function ListingsBrowser({ listings, failed = false }: ListingsBr
     const router = useRouter();
     const query = search.trim().toLowerCase();
 
-    // Keep separate records for relistings. The query does not yet include an event ID.
-    const visibleListings = listings
-        .map((listing, index) => ({ listing, recordKey: `${listing.nftContract}:${listing.tokenId}:${index}` }))
-        .filter(({ listing }) =>
-            [listing.nftContract, listing.tokenId, listing.user].some((value) =>
-                value.toString().toLowerCase().includes(query),
-            ),
-        );
+    const auctionReads = useReadContracts({
+        contracts: listings.map(({ nftContract, tokenId }) => auctionRead(nftContract, tokenId)),
+        query: { enabled: listings.length > 0 },
+    });
+    const readFailed = auctionReads.isError || auctionReads.data?.some(read => read.status === "failure");
+
+    // Index data discovers NFTs. A cleared seller means the listing has been canceled.
+    const auctions = listings.flatMap((listing, index) => {
+        const read = auctionReads.data?.[index];
+        if (read?.status !== "success" || read.result.seller === zeroAddress) return [];
+        return [{ listing, auction: read.result }];
+    });
+    const visibleListings = auctions.filter(({ listing, auction }) =>
+        [listing.nftContract, listing.tokenId, auction.seller].some(value => value.toLowerCase().includes(query)),
+    );
+    const refreshing = isRefreshing || auctionReads.isFetching;
 
     function refresh() {
         startTransition(() => router.refresh());
+        if (listings.length > 0) void auctionReads.refetch();
     }
 
     return (
-        <section aria-label="Listing records" aria-busy={isRefreshing}>
+        <section aria-label="Auction listings" aria-busy={refreshing}>
             <div className={styles.toolbar}>
                 <div className={styles.searchField}>
                     <label htmlFor="listing-search">Search listings</label>
@@ -294,9 +309,9 @@ export default function ListingsBrowser({ listings, failed = false }: ListingsBr
                     type="button"
                     className={styles.button}
                     onClick={refresh}
-                    disabled={isRefreshing}
+                    disabled={refreshing}
                 >
-                    {isRefreshing ? "Refreshing…" : failed ? "Try again" : "Refresh listings"}
+                    {refreshing ? "Refreshing…" : failed ? "Try again" : "Refresh listings"}
                 </button>
             </div>
 
@@ -308,18 +323,26 @@ export default function ListingsBrowser({ listings, failed = false }: ListingsBr
             ) : (
                 <>
                     <p className={styles.resultCount} role="status" aria-live="polite">
-                        {isRefreshing
-                            ? "Refreshing listings…"
-                            : `${visibleListings.length} of ${listings.length} listing records shown`}
+                        {auctionReads.isLoading
+                            ? "Checking auction status on Sepolia…"
+                            : isRefreshing
+                                ? "Refreshing listings…"
+                                : `${visibleListings.length} of ${auctions.length} verified auctions shown`}
                     </p>
 
-                    {listings.length === 0 ? (
+                    {readFailed && (
+                        <p role="alert" className="mb-4 text-sm text-clay">
+                            Some auction details could not be verified on Sepolia. Refresh listings to try again.
+                        </p>
+                    )}
+
+                    {auctionReads.isLoading ? null : auctions.length === 0 && !readFailed ? (
                         <div className={styles.emptyState}>
                             <h2>No listings yet</h2>
-                            <p>Listing records will appear here once they are available. You can mint an NFT in the meantime.</p>
+                            <p>New auctions will appear here after they are listed and indexed.</p>
                             <Link href="/mint" className={styles.textLink}>Go to minting →</Link>
                         </div>
-                    ) : visibleListings.length === 0 ? (
+                    ) : visibleListings.length === 0 && auctions.length > 0 ? (
                         <div className={styles.emptyState}>
                             <h2>No matching listings</h2>
                             <p>Try a different collection, seller address, or token ID.</p>
@@ -329,8 +352,8 @@ export default function ListingsBrowser({ listings, failed = false }: ListingsBr
                         </div>
                     ) : (
                         <div className={styles.grid}>
-                            {visibleListings.map(({ listing, recordKey }) => (
-                                <ListingCard key={recordKey} listing={listing} />
+                            {visibleListings.map(({ listing, auction }) => (
+                                <ListingCard key={`${listing.nftContract}:${listing.tokenId}`} listing={listing} auction={auction} />
                             ))}
                         </div>
                     )}

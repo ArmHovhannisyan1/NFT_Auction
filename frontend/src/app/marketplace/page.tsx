@@ -7,7 +7,7 @@ import styles from "./marketplace.module.css";
 
 export const metadata: Metadata = {
     title: "Marketplace | SVG Mint",
-    description: "Explore NFT listing records on Sepolia.",
+    description: "Explore NFT auctions on Sepolia.",
 };
 
 async function ListingResults() {
@@ -52,7 +52,7 @@ export default function MarketplacePage() {
                     Sepolia listings, priced in test USDCM.
                 </p>
                 <p className={styles.notice}>
-                    Each record shows its current auction status. <Link href="/#guide" className={styles.textLink}>Tester guide →</Link>
+                    Auction prices and status are read from Sepolia. <Link href="/#guide" className={styles.textLink}>Tester guide →</Link>
                 </p>
             </header>
 
