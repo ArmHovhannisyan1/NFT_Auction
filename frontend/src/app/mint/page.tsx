@@ -253,8 +253,7 @@ export default function MintPage() {
 
 
   return (
-    // 1. Add "relative" to the main wrapper container
-    <div className="relative mx-auto max-w-3xl space-y-6 px-5 py-12 sm:px-10">
+    <main className="shell pb-16">
 
       {/* 2. Full-Page Loading Overlay Spinner */}
       {isPendingForCollection && (
@@ -280,87 +279,85 @@ export default function MintPage() {
         </div>
       )}
 
-      <h1 className="display-title">Mint an NFT</h1>
-      <p className="text-muted">
-        Connect your wallet, then create or select a collection to mint from.
-      </p>
+      <header className="border-b border-rule pb-7 pt-10 sm:pb-9 sm:pt-14">
+        <h1 className="display-title">Mint an NFT</h1>
+        <p className="mt-3 text-muted">Create a collection or mint into one you already own on Sepolia.</p>
+      </header>
 
-      {/* Collection Selection */}
-      <div className="flex space-x-4 mt-4">
-        <button
-          onClick={() => setMode('create')}
-          className={`px-4 py-2 rounded ${mode === 'create' ? 'bg-pine text-white' : 'border border-rule'}`}
-          disabled={isPendingForCollection}
-        >
-          Create New
-        </button>
-        <button
-          onClick={() => setMode('select')}
-          className={`px-4 py-2 rounded ${mode === 'select' ? 'bg-pine text-white' : 'border border-rule'}`}
-          disabled={isPendingForCollection}
-        >
-          Select Existing
-        </button>
-      </div>
+      <div className="mt-7 grid items-start gap-5 sm:mt-9 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-8">
+        <div role="group" aria-label="Minting options" className="grid grid-cols-2 gap-2 md:grid-cols-1">
+          <button type="button"
+            onClick={() => setMode('create')}
+            aria-pressed={mode === 'create'}
+            disabled={isPendingForCollection || isPendingForMinting}
+            className="min-h-12 rounded-sm border border-rule px-3 py-3 text-left text-sm font-semibold transition-colors hover:bg-white/50 aria-pressed:border-pine aria-pressed:bg-pine aria-pressed:text-white sm:px-4">
+            New collection
+          </button>
+          <button type="button"
+            onClick={() => setMode('select')}
+            aria-pressed={mode === 'select'}
+            disabled={isPendingForCollection || isPendingForMinting}
+            className="min-h-12 rounded-sm border border-rule px-3 py-3 text-left text-sm font-semibold transition-colors hover:bg-white/50 aria-pressed:border-pine aria-pressed:bg-pine aria-pressed:text-white sm:px-4">
+            Existing collection
+          </button>
+        </div>
 
-      {mode === 'create' ? (
-        <CreateCollectionForm onCreate={handleCreate} />
-      ) : (
-        <>
-          <ExistingCollectionSelector
-            collections={userCollections}
-            onSelect={handleSelect}
-            value={currentCollection || ""}
-            name={collectionName}
-            symbol={collectionSymbol}
-          />
+        <div className="min-w-0">
+          <section className="rounded-sm border border-rule bg-[#fcfbf6] p-5 sm:p-8" aria-labelledby="mint-options-title">
+            <h2 id="mint-options-title" className="font-display text-3xl leading-tight">
+              {mode === 'create' ? 'Create a collection' : 'Mint into a collection'}
+            </h2>
+            {!isConnected && <p className="mt-2 text-sm text-muted">Connect your wallet to get started.</p>}
+            {mode === 'create' ? (
+              <CreateCollectionForm onCreate={handleCreate} />
+            ) : (
+              <>
+                <ExistingCollectionSelector
+                  collections={userCollections}
+                  onSelect={handleSelect}
+                  value={currentCollection}
+                  name={collectionName}
+                  symbol={collectionSymbol}
+                />
+                {currentCollection && (
+                  <MintNftButton onMint={handleMint} disabled={isPendingForCollection || isPendingForMinting} />
+                )}
+              </>
+            )}
+          </section>
 
-          {/* Mint Section */}
-          {currentCollection && (
-            <div className="mt-6 border-t border-rule pt-6">
-              <h2 className="break-all text-base font-medium mb-2">Current Collection: {currentCollection}</h2>
-              <MintNftButton
-                onMint={handleMint}
-                disabled={!currentCollection || isPendingForCollection || isPendingForMinting}
-              />
-            </div>
-          )}
-
-          {/* Collection NFTs Gallery Grid */}
-          {currentCollection && (
-            <div className="mt-8 border-t border-rule pt-6">
-              <h3 className="font-display text-3xl mb-4">Collection Gallery</h3>
-              
+          {mode === 'select' && currentCollection && (
+            <section className="mt-8 border-t border-rule pt-6" aria-labelledby="collection-gallery-title">
+              <h2 id="collection-gallery-title" className="mb-4 font-display text-3xl">Collection gallery</h2>
               {isLoadingNfts ? (
-                <div className="flex flex-col items-center justify-center py-10 space-y-4">
-                  <div className="w-10 h-10 border-4 border-rule border-t-clay rounded-full animate-spin"></div>
-                  <p className="text-neutral-400 text-sm animate-pulse">Loading collection NFTs...</p>
-                </div>
-              ) : collectionNfts.length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                  {collectionNfts.filter((nft) => nft.collection === currentCollection).map((nft) => (
-                    <Link key={nft.tokenId.toString()} href={`/sell/${nft.collection}/${nft.tokenId}`} aria-label={`List NFT #${nft.tokenId}`} className="relative aspect-square bg-neutral-900 rounded-xl overflow-hidden border border-neutral-800 shadow-md transition-all duration-200 hover:scale-102 hover:border-purple-500/40">
-                      <img src={nft.image} alt={`NFT #${nft.tokenId}`} className="w-full h-full object-cover" />
-                      <div className="absolute bottom-0 left-0 right-0 bg-black/60 backdrop-blur-[2px] px-3 py-1.5 text-center">
-                        <span className="text-xs font-semibold text-neutral-300">NFT #{nft.tokenId.toString()} · View listing options</span>
-                      </div>
+                <p role="status" className="py-7 text-sm text-muted">Loading collection NFTs…</p>
+              ) : collectionNfts.some(nft => nft.collection === currentCollection) ? (
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4">
+                  {collectionNfts.filter(nft => nft.collection === currentCollection).map(nft => (
+                    <Link key={nft.tokenId.toString()} href={`/sell/${nft.collection}/${nft.tokenId}`}
+                      aria-label={`List NFT #${nft.tokenId}`}
+                      className="overflow-hidden rounded-sm border border-rule bg-[#fcfbf6] hover:border-pine hover:underline">
+                      {/* NFT metadata contains on-chain image data URIs. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={nft.image} alt={`NFT #${nft.tokenId}`} className="aspect-square w-full object-cover" />
+                      <div className="px-3 py-2.5 text-sm font-semibold">NFT #{nft.tokenId.toString()}</div>
                     </Link>
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-10 bg-[#efeee5] rounded-xl border border-dashed border-rule">
-                  <p className="text-muted text-sm">No NFTs minted in this collection yet.</p>
-                </div>
+                <p className="rounded-sm border border-dashed border-rule px-5 py-7 text-sm text-muted">
+                  No NFTs minted in this collection yet.
+                </p>
               )}
-            </div>
+            </section>
           )}
-        </>
-      )}
+        </div>
+      </div>
 
       {/* Post-Mint Success Modal Display */}
       {latestMintedNft && (
         <MintSuccessImage imageUrl={latestMintedNft} onClose={() => setLatestMintedNft(null)} />
       )}
-    </div>
+    </main>
   );
 }

@@ -7,32 +7,39 @@ type CreateCollectionFormProps = {
 export function CreateCollectionForm({ onCreate }: CreateCollectionFormProps) {
   const [name, setName] = useState('');
   const [symbol, setSymbol] = useState('');
+
   return (
-    <div className="border border-rule bg-[#fcfbf6] p-6 rounded-sm">
-      <h3 className="text-lg font-medium">Create New Collection</h3>
-      <div className="mt-2 space-y-2">
-        <input
-          type="text"
-          className="w-full rounded-sm border border-rule bg-paper px-3 py-3"
-          aria-label="Collection name" placeholder="Collection name"
-          value={name}
-          onChange={e => setName(e.target.value)}
-        />
-        <input
-          type="text"
-          className="w-full rounded-sm border border-rule bg-paper px-3 py-3"
-          aria-label="Collection symbol" placeholder="Symbol (e.g., NFT)"
-          value={symbol}
-          onChange={e => setSymbol(e.target.value)}
-        />
-        <button
-          onClick={() => onCreate(name, symbol)}
-          className="mt-2 action"
-          disabled={!name || !symbol}
-        >
-          Create Collection
-        </button>
+    <form className="mt-6" onSubmit={(event) => {
+      event.preventDefault();
+      if (name && symbol) onCreate(name, symbol);
+    }}>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <label className="min-w-0 text-sm font-semibold">
+          Collection name
+          <input
+            type="text"
+            className="mt-2 w-full rounded-sm border border-rule bg-paper px-3 py-3 font-normal placeholder:text-muted"
+            placeholder="e.g. Orbit Studies"
+            value={name}
+            onChange={e => setName(e.target.value)}
+            required
+          />
+        </label>
+        <label className="min-w-0 text-sm font-semibold">
+          Symbol
+          <input
+            type="text"
+            className="mt-2 w-full rounded-sm border border-rule bg-paper px-3 py-3 font-normal placeholder:text-muted"
+            placeholder="e.g. ORBIT"
+            value={symbol}
+            onChange={e => setSymbol(e.target.value)}
+            required
+          />
+        </label>
       </div>
-    </div>
+      <button type="submit" className="action mt-6" disabled={!name || !symbol}>
+        Create collection
+      </button>
+    </form>
   );
 }
