@@ -90,11 +90,12 @@ function ConnectedListing({ nftContract, tokenId }: Props) {
                 isListingPending={listing.isListingPending}
                 isListingConfirming={listing.isListingConfirming}
                 isListed={isListed}
+                listingTransactionHash={listing.receipt?.transactionHash}
                 priceError={startingPrice ? price.error : undefined}
                 approvalError={errorMessage(approval.approvalError || approval.approvalConfirmationError)}
                 listingError={errorMessage(listing.listingError || listing.listingConfirmingError)}
             />
-            {(listing.hash || approval.hash) && (
+            {!isListed && (listing.hash || approval.hash) && (
                 <p className={styles.status}>
                     <a className={styles.link} href={`https://sepolia.etherscan.io/tx/${listing.hash || approval.hash}`} target="_blank" rel="noopener noreferrer">
                         View {listing.hash ? "listing" : "approval"} transaction on Etherscan

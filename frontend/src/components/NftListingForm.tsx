@@ -21,6 +21,7 @@ export type NftListingFormProps = {
     isListingPending: boolean;
     isListingConfirming: boolean;
     isListed: boolean;
+    listingTransactionHash?: string;
     priceError?: string;
     approvalError?: string;
     listingError?: string;
@@ -33,7 +34,7 @@ export function NftListingForm(props: NftListingFormProps) {
         nftContract, tokenId, startingPrice, onPriceChange, onApprove, onList,
         isConnected, isOwner, isMarketplaceApproved, isChecking, isCheckingError,
         isApprovalPending, isApprovalConfirming, isListingPending,
-        isListingConfirming, isListed, priceError, approvalError, listingError,
+        isListingConfirming, isListed, listingTransactionHash, priceError, approvalError, listingError,
     } = props;
     const busy = isChecking || isApprovalPending || isApprovalConfirming ||
         isListingPending || isListingConfirming;
@@ -67,9 +68,16 @@ export function NftListingForm(props: NftListingFormProps) {
 
             {isListed ? (
                 <div className={styles.success} role="status">
-                    <h3>Your NFT is listed</h3>
-                    <p>The marketplace now holds your NFT for the auction.</p>
-                    <Link href={`/marketplace/${nftContract}/${tokenId}`} className={styles.link}>View auction</Link>
+                    <h3>Listing confirmed on Sepolia</h3>
+                    <p>It can take a minute or more to appear in Auctions. You can open and share the auction now.</p>
+                    <div className="flex flex-wrap gap-x-5">
+                        <Link href={`/marketplace/${nftContract}/${tokenId}`} className={styles.link}>View auction</Link>
+                        {listingTransactionHash && (
+                            <a className={styles.link}
+                                href={`https://sepolia.etherscan.io/tx/${listingTransactionHash}`}
+                                target="_blank" rel="noreferrer">View listing on Etherscan</a>
+                        )}
+                    </div>
                 </div>
             ) : (
                 <form onSubmit={(event) => {

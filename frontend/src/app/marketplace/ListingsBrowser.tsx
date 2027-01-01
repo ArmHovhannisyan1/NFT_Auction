@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import type { Listing } from "@/utils/fetchListings";
 import styles from "./marketplace.module.css";
-import { useChainId, useReadContract } from "wagmi";
+import { useBlock, useChainId, useReadContract } from "wagmi";
+import { sepolia } from "viem/chains";
 import { chainToContract } from "@/constants/contractAddresses";
 import { marketplaceAbi } from "@/constants/abis/marketplaceAbi";
 import { createNftAbi } from "@/constants/abis/createNftAbi";
@@ -72,13 +73,26 @@ export function useNftMetadata(nftContract: `0x${string}`, tokenId: string) {
     return { image: undefined, isLoading: false, isError: false }
 }
 
-function auctionStatus(auction: Auction | undefined, unixSeconds: bigint) {
+export function useAuctionClock(auction: Auction | undefined) {
+    const active = auction?.auctionState === 1;
+    const block = useBlock({
+        chainId: sepolia.id,
+        query: { enabled: active, refetchInterval: active ? 6000 : false },
+    });
+    const timestamp = block.data?.timestamp;
+    return {
+        timestamp: active && timestamp !== undefined && timestamp >= auction.startTime ? timestamp : undefined,
+        isError: active && block.isError,
+    };
+}
+
+function auctionStatus(auction: Auction | undefined, timestamp: bigint | undefined) {
     if (!auction) return;
     if (auction.seller === "0x0000000000000000000000000000000000000000") return "unavailable"
 
     if (auction?.auctionState == 0) return "awaiting-first-bid"
 
-    if (auction?.auctionState == 1 && unixSeconds > auction?.deadline) return "awaiting-finalization"
+    if (auction.auctionState === 1 && timestamp !== undefined && timestamp >= auction.deadline) return "awaiting-finalization"
 
     else if (auction?.auctionState == 2) return "finalized"
 
@@ -101,23 +115,14 @@ function formatCountdown(deadline: bigint, now: bigint) {
     return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export function AuctionDetails({ data, isLoading, error }: {
+export function AuctionDetails({ data, isLoading, error, blockTimestamp }: {
     data: ReturnType<typeof useAuction>["data"];
     isLoading: boolean;
     error: ReturnType<typeof useAuction>["error"];
+    blockTimestamp: bigint | undefined;
 }) {
-    const [now, setNow] = useState<bigint | null>(null);
-
-    // Keep clock updates inside auction details, away from metadata decoding.
-    // The initial null also keeps server and first client renders identical.
-    useEffect(() => {
-        const timer = window.setInterval(() => {
-            setNow(BigInt(Math.floor(Date.now() / 1000)));
-        }, 1000);
-        return () => window.clearInterval(timer);
-    }, []);
-    const status = !isLoading && !error && data && now !== null
-        ? auctionStatus(data, now)
+    const status = !isLoading && !error && data
+        ? auctionStatus(data, blockTimestamp)
         : undefined;
 
     return (
@@ -129,7 +134,7 @@ export function AuctionDetails({ data, isLoading, error }: {
                         <span className={styles.readError} role="alert">
                             Unable to read auction state. Reload the page to try again.
                         </span>
-                    ) : isLoading || now === null ? (
+                    ) : isLoading ? (
                         <span className={styles.stateHint}>Loading auction state...</span>
                     ) : status ? (
                         <span className={styles.statusBadge} data-status={status}>
@@ -152,20 +157,20 @@ export function AuctionDetails({ data, isLoading, error }: {
                             )}
                         </dd>
                     </div>
-                    {status === "active" && now !== null && (
+                    {status === "active" && (
                         <div>
-                            <dt>Estimated time remaining</dt>
+                            <dt>Time remaining at latest Sepolia block</dt>
                             <dd className={styles.countdown} role="timer" aria-live="off">
-                                {formatCountdown(data.deadline, now)}
+                                {blockTimestamp === undefined ? "—" : formatCountdown(data.deadline, blockTimestamp)}
                             </dd>
                         </div>
                     )}
                     <div>
                         <dt>About this status</dt>
                         <dd className={styles.stateHint}>
-                            {status === "awaiting-first-bid" && "The timer starts with the first bid."}
+                            {status === "awaiting-first-bid" && "The first confirmed bid starts the one-minute auction."}
                             {status === "awaiting-finalization" && "The deadline has passed. Someone must finalize the auction."}
-                            {status === "active" && "Time uses your device clock. The contract determines whether a bid is accepted."}
+                            {status === "active" && "The timer updates with Sepolia blocks. Allow time for your bid to confirm."}
                             {status === "finalized" && "This auction has been settled."}
                         </dd>
                     </div>
@@ -215,6 +220,7 @@ export function Artwork({ image, isLoading, isError, tokenId }: {
 function ListingCard({ listing }: { listing: Listing }) {
 
     const { data, isLoading, error } = useAuction(listing.nftContract, listing.tokenId)
+    const clock = useAuctionClock(data);
     const { image, isLoading: loading, isError } = useNftMetadata(listing.nftContract, listing.tokenId)
 
     return (
@@ -243,7 +249,7 @@ function ListingCard({ listing }: { listing: Listing }) {
                             {formatPrice(listing.price)} <span>USDCM</span>
                         </dd>
                     </div>
-                    <AuctionDetails data={data} isLoading={isLoading} error={error} />
+                    <AuctionDetails data={data} isLoading={isLoading} error={error} blockTimestamp={clock.timestamp} />
                 </dl>
                 <Link className={styles.openAuction} href={`/marketplace/${listing.nftContract}/${listing.tokenId}`}>View auction</Link>
             </div>

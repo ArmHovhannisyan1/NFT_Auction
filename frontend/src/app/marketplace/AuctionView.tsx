@@ -4,14 +4,14 @@ import ClaimFunds from "@/components/ClaimFunds";
 import { useEffect, useState } from "react";
 import { BaseError, formatUnits, isAddressEqual, zeroAddress, type Address } from "viem";
 import { sepolia } from "viem/chains";
-import { useAccount, useBlock, useReadContract } from "wagmi";
+import { useAccount, useReadContract } from "wagmi";
 import { ConnectWalletButton } from "@/components/ConnectWalletButton";
 import { marketplaceAbi } from "@/constants/abis/marketplaceAbi";
 import { chainToContract } from "@/constants/contractAddresses";
 import { useFinalizeAction, usePlaceBid, useUsdcApproval } from "@/utils/hooks";
 import { useCancelListing } from "@/utils/hooks/useCancelListing";
 import { parseListingPrice } from "@/utils/listingPrice";
-import { Artwork, AuctionDetails, useAuction, useNftMetadata } from "./ListingsBrowser";
+import { Artwork, AuctionDetails, useAuction, useAuctionClock, useNftMetadata } from "./ListingsBrowser";
 import styles from "./marketplace.module.css";
 
 const contracts = chainToContract[sepolia.id];
@@ -23,8 +23,8 @@ export default function AuctionView({ nftContract, tokenId }: { nftContract: Add
     const { address, chainId } = useAccount();
     const listed = data && data.seller !== zeroAddress;
     const active = Boolean(listed && data.auctionState === 1);
-    const block = useBlock({ query: { enabled: active, refetchInterval: active ? 6000 : false } });
-    const expired = Boolean(active && data && block.data && block.data.timestamp >= data.deadline);
+    const clock = useAuctionClock(data);
+    const expired = Boolean(active && data && clock.timestamp !== undefined && clock.timestamp >= data.deadline);
     const onSepolia = Boolean(address && chainId === sepolia.id);
     const canCancel = Boolean(listed && address && data.auctionState === 0 && isAddressEqual(address, data.seller));
 
@@ -42,7 +42,7 @@ export default function AuctionView({ nftContract, tokenId }: { nftContract: Add
                             <div><dt>{data.auctionState === 2 ? "Winner" : "Highest bidder"}</dt>
                                 <dd className={styles.address}>{data.highestBidder}</dd></div>}
                     </>}
-                    <AuctionDetails data={data} isLoading={isLoading} error={error} />
+                    <AuctionDetails data={data} isLoading={isLoading} error={error} blockTimestamp={clock.timestamp} />
                 </dl>
                 {listed && data.auctionState !== 2 && (
                     !address || !onSepolia ? (
@@ -54,13 +54,13 @@ export default function AuctionView({ nftContract, tokenId }: { nftContract: Add
                         !expired && <p className={styles.bid}>You’re the seller. Share this page with a bidder.</p>
                     ) : (
                         <BidForm key={address} auction={data} bidder={address} refresh={refetch} expired={expired}
-                            readFailed={Boolean(error) || (active && block.isError)}
-                            waitingForBlock={active && !block.data} />
+                            readFailed={Boolean(error) || clock.isError}
+                            waitingForBlock={active && clock.timestamp === undefined} />
                     )
                 )}
                 {listed && onSepolia && (
                     <FinalizeAuction key={`${address}:${nftContract}:${tokenId}`} auction={data} refresh={refetch}
-                        expired={expired} readFailed={Boolean(error) || block.isError} />
+                        expired={expired} readFailed={Boolean(error) || clock.isError} />
                 )}
                 {onSepolia && (
                     <CancelListing key={`${address}:${nftContract}:${tokenId}`} nftContract={nftContract}
@@ -203,7 +203,9 @@ function BidForm({ auction, bidder, refresh, expired, readFailed, waitingForBloc
         if (price.error) return price.error;
         if (amount < minimum) return "Your bid must exceed the current price.";
         if (amount > available) return "Insufficient mock USDC for this bid.";
-        if (!approved) return "Approve this amount, then place your bid in a separate transaction.";
+        if (!approved) return auction.auctionState === 1
+            ? "Approve USDCM, then place your bid. Both transactions need time to confirm before the deadline."
+            : "Approve USDCM first. The one-minute auction starts when the first bid confirms.";
         return "Your allowance covers this bid.";
     }
 
